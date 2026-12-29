@@ -8,14 +8,29 @@ lists, time pickers, timers, alerts, yes/no questions and progress screens in
 a few lines. You drive it with a rotary encoder or push buttons.
 
 - Rows **unfold** when a list opens.
-- The selection bar **glides** to the new row and **stretches** to fit its text.
+- The selection bar **glides** to the new row (on OLEDs it also **stretches** to fit its text).
 - Pages **slide** in and out.
 - Long titles **scroll**, and switches **slide**.
 - On OLEDs the selection is an inverted cursor; on TFTs it's a rounded accent bar with gradient sliders.
+- On larger TFTs, titles and numbers can use **bold fonts** (`SMOOTHUI_LARGE_FONTS`).
 
 | 128x64 OLED | 160x80 TFT |
 |---|---|
 | ![OLED](extras/screenshots/oled_128x64.png) | ![TFT](extras/screenshots/tft_160x80.png) |
+
+320x172 TFT:
+
+![320x172 TFT](extras/screenshots/tft_320x172.png)
+
+## What's new in 1.1.0
+
+- **New time picker**: bigger numbers, arrows on the wheel you are editing, an ON/OFF label over the switch, and clearer hints.
+- New look on colour screens for lists, titles, sliders, the scrollbar, switches, popups and questions.
+- `SMOOTHUI_LARGE_FONTS` for bold titles and big numbers, and theme fonts for each job (`titleFont`, `bigFont`, `boldFont`).
+- New display: 1.47" ST7789, 320x172 (`SMOOTHUI_ST7789_320X172`).
+- New example: `WakeUpAlarm`.
+
+Sketches written for 1.0.0 work without changes.
 
 ## Supported displays
 
@@ -27,6 +42,7 @@ a few lines. You drive it with a rotary encoder or push buttons.
 | `SMOOTHUI_ST7735_160X80` | 0.96" IPS ST7735S TFT (SPI), 160x80 |
 | `SMOOTHUI_ST7735_160X128` | 1.8" ST7735 TFT (SPI), 160x128 |
 | `SMOOTHUI_ST7789_240X135` | 1.14" IPS ST7789 (TTGO T-Display), 240x135 |
+| `SMOOTHUI_ST7789_320X172` | 1.47" IPS ST7789, 320x172 |
 | `SMOOTHUI_ST7789_240X240` | 1.3" / 1.54" IPS ST7789, 240x240 |
 | `SMOOTHUI_ST7789_320X240` | 2.0" IPS ST7789, 320x240 |
 | `SMOOTHUI_ILI9341_320X240` | 2.4" / 2.8" ILI9341, 320x240 |
@@ -38,7 +54,7 @@ others with about 32 KB of RAM or more. It doesn't fit an Arduino Uno / Nano
 
 ## Installing
 
-1. Arduino IDE: **Sketch → Include Library → Add .ZIP Library…** and choose `SmoothUI-1.0.0.zip`.
+1. Arduino IDE: open the **Library Manager**, search for **SmoothUI** and click Install (or Update).
 2. Install the Adafruit driver for your display from the Library Manager:
    - **Adafruit GFX Library** and **Adafruit BusIO** (always)
    - **Adafruit SSD1306**, **Adafruit SH110X**, **Adafruit ST7735 and ST7789 Library** or **Adafruit ILI9341**
@@ -120,7 +136,7 @@ menu.addNumber("Volume", &vol, 0, 21, 1, "", onVol);      // slider page
 menu.addChoice("Mode", modes, 4, &mode, onMode);          // pick one, tick shows the choice
 menu.addTime("Wake-up", &wakeMin, &wakeOn, onWake);       // wheel picker with on/off switch
 menu.addTime("Reminder", &remindMin);                     // wheel picker with Save
-menu.addInfo("Version", "1.0.0");                         // read-only text
+menu.addInfo("Version", "1.1.0");                         // read-only text
 menu.addInfo("Uptime", uptimeFn);                         // text from a function, refreshed
 ```
 
@@ -130,10 +146,10 @@ All callbacks are optional. `onX` runs when the value changes:
 e.g. `7 * 60 + 30` for 7:30.
 
 **Time picker:** turn to choose the hour, minute and AM/PM, then press to
-edit (the wheel turns blue) and press again when done. With an `enabled`
+edit (the wheel turns blue and shows arrows) and press again when done. With an `enabled`
 variable it works like an alarm: changing the time switches it off, and
 switching it on saves the time and confirms it with a popup. Set
-`SMOOTHUI_24H 1` for 24-hour wheels.
+`SMOOTHUI_24H 1` for 24-hour wheels. See `examples/WakeUpAlarm`.
 
 ### Long lists (`SmoothList`)
 
@@ -201,13 +217,34 @@ ui.theme.listSpeed = 88;    // rows unfolding      (0..99, higher = faster)
 ui.theme.selectSpeed = 91;  // selection gliding
 ui.theme.slideSpeed = 95;   // pages sliding
 ui.theme.barSpeed = 95;     // bars, switches, scrollbar
-ui.theme.font = &FreeSans9pt7b;   // any Adafruit GFX font (#include <Fonts/...>)
+ui.theme.wheelSpeed = 94;   // time picker wheels
+ui.theme.font = &FreeSans9pt7b;             // any Adafruit GFX font
+ui.theme.titleFont = &FreeSansBold12pt7b;   // page titles (default: font)
+ui.theme.bigFont = &FreeSansBold18pt7b;     // big numbers
+ui.theme.boldFont = &FreeSansBold9pt7b;     // popup titles, small labels
 ui.theme.rowHeight = 20;          // 0 = automatic
 ```
 
 Set the theme before `ui.begin()`, or call `ui.refreshLayout()` afterwards. On
-mono OLEDs the colours are ignored. Colour screens of 120 px or taller can use
-`#define SMOOTHUI_FONT &FreeSans9pt7b` (include the font first) for nicer text.
+mono OLEDs the colours and the title, big and bold fonts are ignored.
+
+For the large look on a 240x240, 320x240 or 320x172 colour screen, add one line
+(it is on by itself with `SMOOTHUI_ST7789_320X172`):
+
+```cpp
+#define SMOOTHUI_ST7789_240X240
+#define SMOOTHUI_LARGE_FONTS
+#include <SmoothUI.h>
+```
+
+To choose only the text font, include `Adafruit_GFX.h` before the font:
+
+```cpp
+#include <Adafruit_GFX.h>
+#include <Fonts/FreeSans9pt7b.h>
+#define SMOOTHUI_FONT &FreeSans9pt7b
+#include <SmoothUI.h>
+```
 
 ## Your own pages
 

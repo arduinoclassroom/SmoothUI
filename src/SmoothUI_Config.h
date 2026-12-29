@@ -23,6 +23,7 @@
 // #define SMOOTHUI_ST7735_160X80      // 0.96" IPS ST7735S, 160x80
 // #define SMOOTHUI_ST7735_160X128     // 1.8" ST7735, 160x128
 // #define SMOOTHUI_ST7789_240X135     // 1.14" IPS ST7789, 240x135 (TTGO T-Display)
+// #define SMOOTHUI_ST7789_320X172     // 1.47" IPS ST7789, 320x172
 // #define SMOOTHUI_ST7789_240X240     // 1.3" / 1.54" IPS ST7789, 240x240
 // #define SMOOTHUI_ST7789_320X240     // 2.0" IPS ST7789, 320x240
 // #define SMOOTHUI_ILI9341_320X240    // 2.4" / 2.8" ILI9341, 320x240
@@ -34,6 +35,7 @@
     !defined(SMOOTHUI_SH1106_128X64) && !defined(SMOOTHUI_ST7735_160X80) &&   \
     !defined(SMOOTHUI_ST7735_160X128) && !defined(SMOOTHUI_ST7789_240X135) && \
     !defined(SMOOTHUI_ST7789_240X240) && !defined(SMOOTHUI_ST7789_320X240) && \
+    !defined(SMOOTHUI_ST7789_320X172) &&                                       \
     !defined(SMOOTHUI_ILI9341_320X240) && !defined(SMOOTHUI_CUSTOM_DISPLAY)
 #define SMOOTHUI_SSD1306_128X64   // nothing chosen: the most common OLED
 #endif
@@ -125,7 +127,16 @@
 #endif
 // Text uses the crisp built-in 6x8 font. Colour screens of 120 px or taller
 // look nicer with a proportional Adafruit GFX font, e.g. in your sketch:
+//   #include <Adafruit_GFX.h>
 //   #include <Fonts/FreeSans9pt7b.h>
 //   #define SMOOTHUI_FONT &FreeSans9pt7b
 //   #include <SmoothUI.h>
 // (or set ui.theme.font before ui.begin()).
+//
+// Large fonts: titles and big numbers in bold, like a small phone screen. Made
+// for colour screens of 240x240 and up; on by itself for the 320x172 display.
+//   #define SMOOTHUI_LARGE_FONTS
+//   #include <SmoothUI.h>
+#if defined(SMOOTHUI_ST7789_320X172) && !defined(SMOOTHUI_FONT) && !defined(SMOOTHUI_LARGE_FONTS)
+#define SMOOTHUI_LARGE_FONTS
+#endif

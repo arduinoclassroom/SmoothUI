@@ -46,7 +46,8 @@
 #define SMOOTHUI_ST7735_TAB INITR_BLACKTAB
 #endif
 #endif
-#elif defined(SMOOTHUI_ST7789_240X135) || defined(SMOOTHUI_ST7789_240X240) || defined(SMOOTHUI_ST7789_320X240)
+#elif defined(SMOOTHUI_ST7789_240X135) || defined(SMOOTHUI_ST7789_240X240) || defined(SMOOTHUI_ST7789_320X240) || \
+    defined(SMOOTHUI_ST7789_320X172)
 #include <SPI.h>
 #include <Adafruit_ST7789.h>
 #define SMOOTHUI_MONO 0
@@ -56,6 +57,9 @@
 #elif defined(SMOOTHUI_ST7789_240X240)
 #define SMOOTHUI_W 240
 #define SMOOTHUI_H 240
+#elif defined(SMOOTHUI_ST7789_320X172)
+#define SMOOTHUI_W 320
+#define SMOOTHUI_H 172
 #else
 #define SMOOTHUI_W 320
 #define SMOOTHUI_H 240
@@ -200,7 +204,8 @@ class SmoothDisplay {
   Adafruit_SH1106G driver{SMOOTHUI_W, SMOOTHUI_H, &Wire, SMOOTHUI_PIN_RST};
 #elif defined(SMOOTHUI_ST7735_160X80) || defined(SMOOTHUI_ST7735_160X128)
   Adafruit_ST7735 driver{SMOOTHUI_PIN_CS, SMOOTHUI_PIN_DC, SMOOTHUI_PIN_RST};
-#elif defined(SMOOTHUI_ST7789_240X135) || defined(SMOOTHUI_ST7789_240X240) || defined(SMOOTHUI_ST7789_320X240)
+#elif defined(SMOOTHUI_ST7789_240X135) || defined(SMOOTHUI_ST7789_240X240) || defined(SMOOTHUI_ST7789_320X240) || \
+    defined(SMOOTHUI_ST7789_320X172)
   Adafruit_ST7789 driver{SMOOTHUI_PIN_CS, SMOOTHUI_PIN_DC, SMOOTHUI_PIN_RST};
 #elif defined(SMOOTHUI_ILI9341_320X240)
   Adafruit_ILI9341 driver{SMOOTHUI_PIN_CS, SMOOTHUI_PIN_DC, SMOOTHUI_PIN_RST};
@@ -247,7 +252,8 @@ class SmoothDisplay {
     return true;
 #elif defined(SMOOTHUI_ST7735_160X80) || defined(SMOOTHUI_ST7735_160X128) || \
     defined(SMOOTHUI_ST7789_240X135) || defined(SMOOTHUI_ST7789_240X240) ||   \
-    defined(SMOOTHUI_ST7789_320X240) || defined(SMOOTHUI_ILI9341_320X240)
+    defined(SMOOTHUI_ST7789_320X240) || defined(SMOOTHUI_ST7789_320X172) || \
+    defined(SMOOTHUI_ILI9341_320X240)
 #if defined(ESP32)
     if (SMOOTHUI_PIN_SCLK >= 0 && SMOOTHUI_PIN_MOSI >= 0) SPI.begin(SMOOTHUI_PIN_SCLK, -1, SMOOTHUI_PIN_MOSI, SMOOTHUI_PIN_CS);
 #elif defined(ARDUINO_ARCH_RP2040)
@@ -270,6 +276,12 @@ class SmoothDisplay {
     driver.setSPISpeed(SMOOTHUI_SPI_HZ);
 #ifndef SMOOTHUI_ROTATION
 #define SMOOTHUI_ROTATION 0
+#endif
+#elif defined(SMOOTHUI_ST7789_320X172)
+    driver.init(172, 320);
+    driver.setSPISpeed(SMOOTHUI_SPI_HZ);
+#ifndef SMOOTHUI_ROTATION
+#define SMOOTHUI_ROTATION 1
 #endif
 #elif defined(SMOOTHUI_ST7789_320X240)
     driver.init(240, 320);

@@ -5,8 +5,9 @@
 
 // =============================================================================
 // SmoothListPage - the animated list every menu and list is built on:
-// rows unfold from the title when it opens, the selection bar glides and
-// stretches to the row's text, the list scrolls smoothly, long text scrolls.
+// rows unfold from the title when it opens, the selection bar glides to the
+// row (on OLEDs it also stretches to the row's text), the list scrolls
+// smoothly, long text scrolls.
 // =============================================================================
 class SmoothListPage : public SmoothPage {
  public:
@@ -63,7 +64,7 @@ class SmoothListPage : public SmoothPage {
     g.setClip(ox, top, w, listH);
     // Selection bar.
     float selY = top + (_selRow - _top) * rowH * _unfold;
-    if (!ui.mono()) ui.box(ox + 2, (int16_t)selY, (int16_t)_selW, rowH - 1, ui.theme.accent);
+    if (!ui.mono()) g.fillRoundRect(ox + barX(ui), (int16_t)selY, barW(ui), rowH - (ui.roomy() ? 2 : 1), ui.roomy() ? 7 : 4, ui.theme.accent);
     // Rows (only those that can be on screen).
     int first = smoothui::hi(0, (int)_top - 1), last = smoothui::lo(total - 1, (int)_top + visibleRows(ui) + 1);
     for (int i = first; i <= last; ++i) {
@@ -74,19 +75,28 @@ class SmoothListPage : public SmoothPage {
       char buf[48];
       const char* label = labelFor(i, buf, sizeof(buf));
       int16_t avail = labelSpace(ui, i);
-      uint16_t color = onBar ? ui.theme.accentText : (isBackRow(i) ? ui.theme.textDim : ui.theme.text);
-      ui.marquee(ox + 6, y + textY, avail, label, color, sel);
-      if (!isBackRow(i)) drawRight(ui, i, ox + w - rightEdgeInset(ui), y, rowH, sel);
+      uint16_t color = onBar ? ui.theme.accentText : ui.theme.text;
+      if (!ui.mono()) {
+        // An arrow on the selected row, a dash on the others.
+        const int16_t s = ui.roomy() ? 6 : 3, mx = ox + barX(ui) + (ui.roomy() ? 7 : 3), my = y + (rowH - 1) / 2 - (ui.roomy() ? 1 : 0);
+        if (onBar) g.fillTriangle(mx, my - s + 1, mx, my + s - 1, mx + s, my, ui.theme.accentText);
+        else g.fillRect(mx, my - (ui.roomy() ? 1 : 0), s + (ui.roomy() ? 1 : 0), ui.roomy() ? 3 : 2, isBackRow(i) ? ui.theme.muted : ui.theme.highlight);
+      }
+      ui.marquee(ox + textX(ui), y + textY, avail, label, color, sel);
+      if (!isBackRow(i)) drawRight(ui, i, ox + w - rightEdgeInset(ui), y, rowH, onBar);
     }
     // Mono: the bar inverts what is under it, like a hardware cursor.
     if (ui.mono()) invert(g, ox + 2, (int16_t)selY, (int16_t)_selW, rowH - 1);
     g.clearClip();
     // Scrollbar.
     if (total > visibleRows(ui)) {
-      int16_t x = ox + w - 3, areaH = h - top;
-      for (int16_t yy = top; yy < h; yy += 2) g.drawPixel(x, yy, ui.theme.muted);
+      int16_t x = ox + w - (ui.roomy() ? 9 : 3), areaH = h - top - (ui.roomy() ? 14 : 0);   // clear of rounded glass
+      if (ui.mono()) for (int16_t yy = top; yy < h; yy += 2) g.drawPixel(x, yy, 1);
+      else g.drawFastVLine(x, top, areaH, ui.theme.accent);
       int16_t thumbH = smoothui::hi<int16_t>(4, areaH * visibleRows(ui) / total);
-      g.fillRect(x - 1, top + (int16_t)_thumb, 3, thumbH, ui.theme.highlight);
+      int16_t thumbY = top + (int16_t)(_thumb * areaH / (h - top));
+      if (ui.roomy()) g.fillRoundRect(x - 2, thumbY, 5, thumbH, 2, ui.theme.highlight);
+      else g.fillRect(x - 1, thumbY, 3, thumbH, ui.theme.highlight);
     }
   }
 
@@ -119,7 +129,8 @@ class SmoothListPage : public SmoothPage {
   virtual bool hold(SmoothUI&, int) { return false; }
   // Width kept free on the right for row i's value / switch / chevron.
   virtual int16_t rightWidth(SmoothUI&, int) { return 0; }
-  // Draws row i's right-hand part ending at x = right.
+  // Draws row i's right-hand part ending at x = right. onBar: the selection
+  // bar is under it (colour screens).
   virtual void drawRight(SmoothUI&, int, int16_t, int16_t, int16_t, bool) {}
   virtual bool tickItems(SmoothUI&, uint32_t) { return false; }
 
@@ -136,10 +147,17 @@ class SmoothListPage : public SmoothPage {
     if (i < 0 || i >= itemCount()) return "";
     return itemLabel(i, buf, n);
   }
-  int16_t rightEdgeInset(SmoothUI& ui) { return rows() > visibleRows(ui) ? 8 : 5; }
+  // Where the selection bar and the text start.
+  static int16_t barX(SmoothUI& ui) { return ui.roomy() ? 10 : 1; }
+  static int16_t barW(SmoothUI& ui) { return ui.width() - (ui.roomy() ? 28 : 7); }
+  static int16_t textX(SmoothUI& ui) { return ui.mono() ? 6 : ui.roomy() ? 30 : 11; }
+  int16_t rightEdgeInset(SmoothUI& ui) {
+    if (!ui.mono()) return ui.roomy() ? 26 : 9;
+    return rows() > visibleRows(ui) ? 8 : 5;
+  }
   int16_t labelSpace(SmoothUI& ui, int i) {
     int16_t r = (i >= 0 && i < itemCount()) ? rightWidth(ui, i) : 0;
-    return ui.width() - 6 - rightEdgeInset(ui) - (r ? r + 6 : 0);
+    return ui.width() - textX(ui) - rightEdgeInset(ui) - (r ? r + 6 : 0);
   }
   int visibleRows(SmoothUI& ui) {
     return smoothui::hi(1, (ui.height() - ui.titleHeight()) / smoothui::hi<int16_t>(1, ui.rowHeight()));
@@ -287,24 +305,25 @@ class SmoothMenu : public SmoothListPage {
     return ui.textWidth(valueText(it, buf, sizeof(buf)));
   }
 
-  void drawRight(SmoothUI& ui, int i, int16_t right, int16_t y, int16_t rowH, bool) override {
+  void drawRight(SmoothUI& ui, int i, int16_t right, int16_t y, int16_t rowH, bool onBar) override {
     SmoothMenuItem& it = _items[i];
+    const uint16_t ink = onBar ? ui.theme.accentText : ui.theme.text;
     int16_t lh = ui.lineHeight(), ty = y + (rowH - lh) / 2;
     switch (it.kind) {
       case SmoothItemKind::Toggle: {
         int16_t sw = switchW(ui), sh = smoothui::lo<int16_t>(rowH - 3, lh + 3);
-        ui.toggleSwitch(right - sw, y + (rowH - sh) / 2, sw, sh, it.anim);
+        ui.toggleSwitch(right - sw, y + (rowH - 1 - sh) / 2, sw, sh, it.anim, onBar);
         break;
       }
       case SmoothItemKind::Page: {
         int16_t s = lh / 2;
-        ui.chevron(right - s / 2 - 1, ty + (lh - s) / 2, s, ui.theme.textDim);
+        ui.chevron(right - s / 2 - 1, ty + (lh - s) / 2, s, onBar ? ink : ui.theme.textDim);
         break;
       }
       case SmoothItemKind::Action: break;
       default: {
         char buf[24];
-        ui.textRight(right, ty, valueText(it, buf, sizeof(buf)), ui.theme.textDim);
+        ui.textRight(right, ty, valueText(it, buf, sizeof(buf)), ink);
       }
     }
   }
@@ -383,7 +402,7 @@ class SmoothList : public SmoothListPage {
     }
     return w;
   }
-  void drawRight(SmoothUI& ui, int i, int16_t right, int16_t y, int16_t rowH, bool) override {
+  void drawRight(SmoothUI& ui, int i, int16_t right, int16_t y, int16_t rowH, bool onBar) override {
     int16_t lh = ui.lineHeight(), ty = y + (rowH - lh) / 2;
     if (_checked && _checked(i)) {
       ui.checkMark(right - lh, ty + 1, lh - 2, ui.theme.highlight);
@@ -391,7 +410,7 @@ class SmoothList : public SmoothListPage {
     }
     if (_right) {
       char buf[24];
-      ui.textRight(right, ty, _right(i, buf, sizeof(buf)), ui.theme.textDim);
+      ui.textRight(right, ty, _right(i, buf, sizeof(buf)), onBar ? ui.theme.accentText : ui.theme.text);
     }
   }
 
@@ -420,11 +439,21 @@ class SmoothNumberPage : public SmoothPage {
     uint8_t scale = ui.bigScale(h);
     char buf[24];
     snprintf(buf, sizeof(buf), "%d%s", *item->value, item->unit);
+    if (ui.roomy()) {
+      const int16_t cap = ui.capHeight(SmoothFont::Big, scale), y = top + (h - cap - 46) * 2 / 5;
+      ui.textAt(ox + w / 2, y + cap / 2, buf, ui.theme.text, SmoothFont::Big, scale);
+      ui.bar(ox + 26, y + cap + 26, w - 52, 20, _fill);
+      return;
+    }
     int16_t barH = smoothui::hi<int16_t>(6, ui.lineHeight() / 2 + 3);
-    int16_t blockH = ui.lineHeight() * scale + 6 + barH;
+    const bool ownBig = !ui.mono() && ui.theme.bigFont;
+    int16_t numH = ownBig ? ui.capHeight(SmoothFont::Big) + 4 : ui.lineHeight() * scale;
+    int16_t gap = smoothui::lo<int16_t>(6, h - numH - barH);   // 32-pixel screens are tight
+    int16_t blockH = numH + gap + barH;
     int16_t y = top + (h - blockH) / 2;
-    ui.textCentered(ox + w / 2, y, buf, ui.theme.text, scale);
-    ui.bar(ox + 8, y + ui.lineHeight() * scale + 6, w - 16, barH, _fill);
+    if (ownBig) ui.textAt(ox + w / 2, y + numH / 2, buf, ui.theme.text, SmoothFont::Big);
+    else ui.textCentered(ox + w / 2, y, buf, ui.theme.text, scale);
+    ui.bar(ox + 8, y + numH + gap, w - 16, barH, _fill);
   }
   void event(SmoothUI& ui, SmoothEvent e) override {
     if (!item || !item->value) { ui.back(); return; }
@@ -486,7 +515,7 @@ class SmoothTimePage : public SmoothPage {
   }
   bool tick(SmoothUI& ui, uint32_t dt) override {
     bool moving = false;
-    for (float& a : _anim) moving |= SmoothAnim::approach(a, 0.0f, ui.theme.selectSpeed, dt);
+    for (float& a : _anim) moving |= SmoothAnim::approach(a, 0.0f, ui.theme.wheelSpeed, dt);
     moving |= SmoothAnim::approach(_switchPos, isOn() ? 1.0f : 0.0f, ui.theme.barSpeed, dt);
     return moving;
   }
@@ -494,54 +523,85 @@ class SmoothTimePage : public SmoothPage {
   void draw(SmoothUI& ui, int16_t ox) override {
     SmoothCanvas& g = ui.gfx();
     ui.titleBar(ox, _title);
-    const int16_t w = ui.width(), lh = ui.lineHeight();
-    const int16_t top = ui.titleHeight(), hintH = ui.height() >= 64 ? lh + 3 : 0;
-    const int16_t areaH = ui.height() - top - hintH;
-    const uint8_t big = ui.bigScale(areaH);
-    const int16_t bandH = lh * big + 4, mid = top + areaH / 2, step = lh + 4;
-    const bool neighbours = areaH >= bandH + 2 * step - 4;
-    const int parts = wheelCount() + 1;   // + switch / Save
-    // Column centres: wheels share the left 3/4, the control the rest.
-    int16_t controlW = item && item->flag ? (lh + 3) * 9 / 5 : ui.textWidth("Save") + 10;
-    int16_t wheelsW = w - controlW - 12;
-    int16_t colW = wheelsW / wheelCount();
-    // Band behind the wheels.
-    if (!ui.mono()) ui.box(ox + 3, mid - bandH / 2, wheelsW, bandH, ui.theme.track);
-    for (int c = 0; c < wheelCount(); ++c) {
-      int16_t cx = ox + 3 + colW * c + colW / 2;
-      bool focused = _focus == c, editing = focused && _editing;
-      int16_t boxW = colW - 4, bx = cx - boxW / 2, by = mid - bandH / 2;
-      if (editing) ui.box(bx, by, boxW, bandH, ui.theme.accent);
-      else if (focused) g.drawRoundRect(bx, by, boxW, bandH, ui.mono() ? 2 : 5, ui.theme.highlight);
-      g.setClip(ox, top, w, areaH);
-      for (int k = -1; k <= 1; ++k) {
+    const bool roomy = ui.roomy(), mono = ui.mono();
+    const int16_t w = ui.width(), lh = ui.lineHeight(), m = roomy ? ui.margin() : 3;
+    const int16_t top = ui.titleHeight(), hintH = ui.height() >= 64 ? (roomy ? 23 : lh + 3) : 0;
+    const int16_t areaH = ui.height() - top - hintH, mid = top + areaH / 2 - (roomy ? 2 : 0);
+    const uint8_t scale = ui.bigScale(areaH);
+    const int wheels = wheelCount();
+    // The control (switch or Save) is at the right, the wheels share the rest.
+    const bool hasSwitch = item && item->flag;
+    const int16_t switchH = roomy ? 26 : lh + 3;
+    const int16_t controlW = hasSwitch ? switchH * 9 / 5 : ui.textWidth("Save", SmoothFont::Bold) + (roomy ? 16 : 10);
+    const int16_t controlX = w - (roomy ? 14 : 6) - controlW;
+    const int16_t wheelsW = controlX - m - (roomy ? 14 : 3), colW = wheelsW / wheels;
+    // Big numbers, or the title font where the big one is too wide.
+    SmoothFont big = SmoothFont::Big, small = SmoothFont::Title;
+    const int16_t boxPad = roomy ? 14 : 2;
+    if (ui.theme.bigFont && !mono && ui.textWidth("PM", SmoothFont::Big) + boxPad > colW) { big = SmoothFont::Title; small = SmoothFont::Text; }
+    if (!roomy) small = SmoothFont::Text;
+    const int16_t bigCap = ui.capHeight(big, scale), smallCap = ui.capHeight(small);
+    const int16_t bandH = roomy ? bigCap + 13 : smoothui::hi<int16_t>(lh * scale + 4, bigCap + 9), bandY = mid - bandH / 2;
+    const int16_t radius = mono ? 2 : roomy ? 9 : 4;
+    const int16_t step = roomy ? bandH / 2 + smallCap / 2 + 5 : smoothui::hi<int16_t>(lh + 4, bandH / 2 + smallCap / 2 + 2);
+    const bool neighbours = mid - step - smallCap / 2 >= top - 1;
+    if (!mono) g.fillRoundRect(ox + m, bandY, wheelsW, bandH, radius, ui.theme.band);
+    ui.textAt(ox + m + colW, mid - (roomy ? 2 : 0), ":", ui.theme.text, big, scale);
+    for (int c = 0; c < wheels; ++c) {
+      const int16_t cx = ox + m + colW * c + colW / 2;
+      const bool focused = _focus == c, editing = focused && _editing;
+      const int16_t boxW = roomy ? smoothui::lo<int16_t>(colW - 2, ui.textWidth(c < 2 ? "00" : "PM", big, scale) + (c < 2 ? 22 : 16)) : colW - 4;
+      const int16_t bx = cx - boxW / 2;
+      if (editing) {
+        g.fillRoundRect(bx, bandY, boxW, bandH, radius, ui.theme.accent);
+        if (neighbours) {   // turn up or down
+          const int16_t a = roomy ? 8 : 3, gap = roomy ? 5 : 2;
+          g.fillTriangle(cx - a, bandY - gap, cx + a, bandY - gap, cx, bandY - gap - a, ui.theme.highlight);
+          g.fillTriangle(cx - a, bandY + bandH + gap - 1, cx + a, bandY + bandH + gap - 1, cx, bandY + bandH + gap - 1 + a, ui.theme.highlight);
+        }
+      } else if (focused) {
+        g.drawRoundRect(bx, bandY, boxW, bandH, radius, ui.theme.highlight);
+        if (roomy) g.drawRoundRect(bx + 1, bandY + 1, boxW - 2, bandH - 2, radius - 1, ui.theme.highlight);
+      }
+      const int16_t reach = smoothui::lo<int16_t>(areaH / 2, step + smallCap / 2 + (roomy ? smallCap / 2 + 5 : 3));
+      g.setClip(ox, smoothui::hi<int16_t>(top, mid - reach), w, 2 * reach);
+      for (int k = -2; k <= 2; ++k) {
         if (k && !neighbours) continue;
-        float pos = k + _anim[c];
-        bool centre = fabsf(pos) < 0.5f;
+        const float pos = k + _anim[c], off = fabsf(pos);
+        const bool centre = off < 0.5f;
+        // While editing, the arrows stand where the resting neighbours were.
+        if (editing && k && off > 0.9f && off < 1.1f) continue;
         char t[4];
         if (!wheelText(c, k, t)) continue;
-        int16_t y = (int16_t)(mid + pos * step - (centre ? lh * big / 2 : lh / 2));
         uint16_t col = centre ? (editing ? ui.theme.accentText : ui.theme.text) : ui.theme.muted;
-        if (ui.mono() && centre && editing) col = 0;
-        ui.textCentered(cx, y, t, col, centre ? big : 1);
+        if (mono && centre && editing) col = 0;
+        ui.textAt(cx, (int16_t)(mid + pos * step), t, col, centre ? big : small, centre ? scale : 1);
       }
       g.clearClip();
-      if (c < wheelCount() - 1 && c == 0) ui.textCentered(ox + 3 + colW, mid - lh * big / 2, ":", ui.theme.text, big);
     }
-    // Control: switch or Save.
-    int16_t cx = ox + w - 6 - controlW;
-    bool focused = _focus == parts - 1;
-    if (item && item->flag) {
-      int16_t sh = lh + 3;
-      ui.toggleSwitch(cx, mid - sh / 2, controlW, sh, _switchPos);
-      if (focused) g.drawRoundRect(cx - 2, mid - sh / 2 - 2, controlW + 4, sh + 4, sh / 2 + 2, ui.theme.highlight);
+    const int16_t cx = ox + controlX;
+    const bool focused = _focus == wheels;
+    if (hasSwitch) {
+      const int16_t sy = mid - switchH / 2, d = roomy ? 4 : 2;
+      ui.toggleSwitch(cx, sy, controlW, switchH, _switchPos);
+      if (focused) {
+        g.drawRoundRect(cx - d, sy - d, controlW + 2 * d, switchH + 2 * d, switchH / 2 + d, ui.theme.highlight);
+        if (roomy) g.drawRoundRect(cx - 3, sy - 3, controlW + 6, switchH + 6, switchH / 2 + 3, ui.theme.highlight);
+      }
+      const int16_t labelCap = ui.capHeight(SmoothFont::Bold), labelY = sy - (roomy ? 11 : 4) - labelCap / 2;
+      if (labelY - labelCap / 2 > top)
+        ui.textAt(cx + controlW / 2, labelY, isOn() ? "ON" : "OFF", isOn() ? ui.theme.highlight : ui.theme.textDim, SmoothFont::Bold);
     } else {
-      int16_t bh = lh + 6;
-      ui.box(cx, mid - bh / 2, controlW, bh, focused ? ui.theme.accent : ui.theme.track);
-      if (ui.mono() && !focused) g.drawRoundRect(cx, mid - bh / 2, controlW, bh, 2, 1);
-      ui.textCentered(cx + controlW / 2, mid - lh / 2, "Save", focused ? ui.theme.accentText : ui.theme.text);
+      const int16_t bh = roomy ? 30 : lh + 6;
+      g.fillRoundRect(cx, mid - bh / 2, controlW, bh, mono ? 2 : roomy ? 9 : 4, focused ? ui.theme.accent : ui.theme.band);
+      if (mono && !focused) g.drawRoundRect(cx, mid - bh / 2, controlW, bh, 2, 1);
+      ui.textAt(cx + controlW / 2, mid, "Save", focused ? ui.theme.accentText : ui.theme.text, SmoothFont::Bold);
     }
-    if (hintH) ui.textCentered(ox + w / 2, ui.height() - lh - 1, hint(), ui.theme.textDim);
+    if (hintH) {
+      const char* t = hint(true);
+      if (ui.textWidth(t) > w - 8) t = hint(false);
+      ui.textCentered(ox + w / 2, ui.height() - lh - 1 - (roomy ? 3 : 0), t, ui.theme.textDim);
+    }
   }
 
   void event(SmoothUI& ui, SmoothEvent e) override {
@@ -597,14 +657,16 @@ class SmoothTimePage : public SmoothPage {
   bool isOn() { return item && item->flag && *item->flag; }
   int wheelCount() const { return SMOOTHUI_24H ? 2 : 3; }
   bool changed() { return item && item->value && *item->value != _minutes; }
-  const char* hint() {
-    if (_editing) return "Turn, then press";
+  // What a press does now; the longer text is for wide screens.
+  const char* hint(bool wide) {
+    const bool hasSwitch = item && item->flag;
+    if (_editing) return wide ? "Turn: change     Press: done" : "Turn, then press";
     if (_focus == wheelCount()) {
-      if (!(item && item->flag)) return "Press to save";
-      return isOn() ? "Press: turn off" : "Press: on to save";
+      if (!hasSwitch) return "Press to save";
+      return isOn() ? "Press: turn off" : "Press: ON to save";
     }
-    if (changed() && item && item->flag) return "Switch on to save";
-    return "Press to edit";
+    if (changed() && hasSwitch) return "Switch ON to save";
+    return wide ? "Press: edit     Hold: back" : "Press to edit";
   }
   bool wheelText(int c, int k, char* t) {
     int h = _minutes / 60, m = _minutes % 60;
@@ -647,14 +709,14 @@ class SmoothProgressPage : public SmoothPage {
     ui.titleBar(ox, _title);
     const int16_t w = ui.width(), lh = ui.lineHeight(), top = ui.titleHeight();
     const int16_t areaH = ui.height() - top;
-    int16_t barH = smoothui::hi<int16_t>(6, lh / 2 + 3);
+    int16_t barH = ui.roomy() ? 20 : smoothui::hi<int16_t>(6, lh / 2 + 3);
     // Percentage, bar and message; on short screens the extras drop out.
     bool showMsg = _message && _message[0], showPct = true;
     if (lh + 4 + barH + (showMsg ? lh + 4 : 0) > areaH) showMsg = false;
     if (lh + 4 + barH > areaH) showPct = false;
     int16_t spinR = smoothui::lo<int16_t>(18, (areaH - (showMsg ? lh + 4 : 0) - 8) / 2);
     if (_target < 0 && spinR < 6 && showMsg) { showMsg = false; spinR = smoothui::lo<int16_t>(18, (areaH - 8) / 2); }
-    int16_t blockH = _target < 0 ? 2 * spinR + 6 : (showPct ? lh + 4 : 0) + barH + 4;
+    int16_t blockH = _target < 0 ? 2 * spinR + 6 : (showPct ? lh + (ui.roomy() ? 10 : 4) : 0) + barH + (ui.roomy() ? 10 : 4);
     blockH += showMsg ? lh : 0;
     int16_t y = top + (areaH - blockH) / 2;
     if (_target < 0) {
@@ -672,13 +734,14 @@ class SmoothProgressPage : public SmoothPage {
       char pct[8];
       snprintf(pct, sizeof(pct), "%d%%", (int)(_shown * 100 + 0.5f));
       if (showPct) {
-        ui.textCentered(ox + w / 2, y, pct, ui.theme.text);
-        y += lh + 4;
+        ui.textAt(ox + w / 2, y + lh / 2, pct, ui.theme.text, SmoothFont::Title);
+        y += lh + (ui.roomy() ? 10 : 4);
       }
-      ui.bar(ox + 8, y, w - 16, barH, _shown);
-      y += barH + 4;
+      const int16_t side = ui.roomy() ? 26 : 8;
+      ui.bar(ox + side, y, w - 2 * side, barH, _shown);
+      y += barH + (ui.roomy() ? 10 : 4);
     }
-    if (showMsg) ui.marquee(ox + 6, y, w - 12, _message, ui.theme.textDim, true);
+    if (showMsg) ui.marqueeCentered(ox + w / 2, y, w - 12, _message, ui.theme.textDim);
   }
   void event(SmoothUI&, SmoothEvent e) override {
     if (e == SmoothEvent::Back && _cancel) _cancel();

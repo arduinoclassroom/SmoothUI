@@ -106,6 +106,12 @@ class SmoothUI {
 #if defined(SMOOTHUI_FONT)
       if (!theme.font) theme.font = SMOOTHUI_FONT;
 #endif
+#if defined(SMOOTHUI_LARGE_FONTS)
+      if (!theme.font) theme.font = &FreeSans9pt7b;
+      if (!theme.boldFont) theme.boldFont = &FreeSansBold9pt7b;
+      if (!theme.titleFont) theme.titleFont = &FreeSansBold12pt7b;
+      if (!theme.bigFont) theme.bigFont = &FreeSansBold18pt7b;
+#endif
     }
     layout();
     _input = input;
@@ -144,7 +150,7 @@ class SmoothUI {
     copy(_ovText, message);
     _ovKind = OvAlert;
     _ovUntil = ms ? millis() + ms : 0;
-    _ovAnim = 0;
+    _ovAnim = mono() ? 0 : 1;   // OLEDs: the box grows open
     redraw();
   }
   // A question with two answers; `done(true)` for yes. The safe answer is
@@ -160,7 +166,7 @@ class SmoothUI {
     _ovKind = OvConfirm;
     _ovChoice = false;
     _ovChoiceAnim = 0;
-    _ovAnim = 0;
+    _ovAnim = mono() ? 0 : 1;
     redraw();
   }
   bool overlayOpen() const { return _ovKind != OvNone; }
@@ -218,6 +224,10 @@ class SmoothUI {
   int16_t lineHeight() const { return _lineH; }
   int16_t rowHeight() const { return _rowH; }
   int16_t titleHeight() const { return theme.showTitle ? _titleH : 0; }
+  // Colour screens with room for wide margins and larger controls.
+  bool roomy() const { return _roomy; }
+  // Free space at the left and right edges.
+  int16_t margin() const { return mono() ? 1 : _roomy ? 12 : 2; }
   uint32_t frameMillis() const { return _frameMs; }
   // Scale for big numbers (sliders, time wheels) in an area `areaH` tall.
   uint8_t bigScale(int16_t areaH) const {
@@ -238,6 +248,34 @@ class SmoothUI {
     applyFont(scale);
     _canvas->getTextBounds(s, 0, 0, &x1, &y1, &w, &h);
     return (int16_t)w;
+  }
+  // The same for one of the theme's fonts. `scale` enlarges it only where the
+  // theme has no font of its own for the job.
+  int16_t textWidth(const char* s, SmoothFont f, uint8_t scale = 1) {
+    int16_t x1, y1;
+    uint16_t w, h;
+    applyFont(f, scale);
+    _canvas->getTextBounds(s, 0, 0, &x1, &y1, &w, &h);
+    return (int16_t)w;
+  }
+  // Height of its capitals and digits.
+  int16_t capHeight(SmoothFont f, uint8_t scale = 1) {
+    int16_t x1, y1;
+    uint16_t w, h;
+    if (!applyFont(f, scale)) return 7 * theme.textSize * scale;
+    _canvas->getTextBounds("H", 0, 0, &x1, &y1, &w, &h);
+    return (int16_t)h;
+  }
+  // Text centred on (cx, cy), measured on its capitals.
+  void textAt(int16_t cx, int16_t cy, const char* s, uint16_t color, SmoothFont f = SmoothFont::Text, uint8_t scale = 1) {
+    int16_t x1, y1, cap = capHeight(f, scale);
+    uint16_t w, h;
+    bool own = applyFont(f, scale);
+    _canvas->getTextBounds(s, 0, 0, &x1, &y1, &w, &h);
+    _canvas->setTextColor(color);
+    _canvas->setTextWrap(false);
+    _canvas->setCursor(cx - (int16_t)w / 2 - (own ? x1 : 0), cy - cap / 2 + (own ? cap : 0));
+    _canvas->print(s);
   }
   // Text with its top-left corner at (x, y). scale: 1 normal, 2 large.
   void text(int16_t x, int16_t y, const char* s, uint16_t color, uint8_t scale = 1) {
@@ -270,6 +308,11 @@ class SmoothUI {
     }
     _canvas->restoreClip(saved);
   }
+  // The same, centred on cx when it fits.
+  void marqueeCentered(int16_t cx, int16_t y, int16_t w, const char* s, uint16_t color) {
+    int16_t tw = smoothui::lo<int16_t>(textWidth(s) + 2, w);
+    marquee(cx - tw / 2, y, tw, s, color, true);
+  }
   bool marqueeNeeded(int16_t w, const char* s) { return textWidth(s) > w; }
   void restartMarquee() { _marqueeSince = millis(); }
 
@@ -282,24 +325,30 @@ class SmoothUI {
   // A progress bar; `fill` 0..1. Colour screens get a gradient and a knob.
   void bar(int16_t x, int16_t y, int16_t w, int16_t h, float fill, bool knob = true) {
     fill = constrain(fill, 0.0f, 1.0f);
-    int16_t inner = w - 4, px = (int16_t)(inner * fill + 0.5f);
     if (mono()) {
+      int16_t px = (int16_t)((w - 4) * fill + 0.5f);
       _canvas->drawRoundRect(x, y, w, h, smoothui::lo<int16_t>(2, h / 2), 1);
       if (px > 0) _canvas->fillRect(x + 2, y + 2, px, h - 4, 1);
       return;
     }
-    box(x, y, w, h, theme.track);
-    _canvas->drawRoundRect(x, y, w, h, smoothui::lo<int16_t>(5, h / 2), theme.accent);
-    for (int16_t i = 0; i < px; ++i)
-      _canvas->drawFastVLine(x + 2 + i, y + 2, h - 4, SmoothColor::mix(theme.accent, theme.highlight, (uint8_t)(i * 255 / smoothui::hi<int16_t>(1, inner))));
+    const int16_t in = h >= 12 ? 3 : 2, room = w - 2 * in, ih = h - 2 * in, px = (int16_t)(room * fill + 0.5f);
+    _canvas->fillRoundRect(x, y, w, h, h / 2, theme.track);
+    _canvas->drawRoundRect(x, y, w, h, h / 2, theme.accent);
+    for (int16_t i = 0; i < px; ++i) {
+      int16_t cut = roundCut(smoothui::lo<int16_t>(i, room - 1 - i), ih / 2);
+      _canvas->drawFastVLine(x + in + i, y + in + cut, ih - 2 * cut,
+                             SmoothColor::mix(theme.accent, theme.highlight, (uint8_t)((int32_t)i * 255 / smoothui::hi<int16_t>(1, room))));
+    }
     if (knob && px > 0) {
-      int16_t kx = x + 2 + px, ky = y + h / 2, r = h / 2 + 1;
-      _canvas->fillCircle(kx, ky, r, theme.accent);
-      _canvas->fillCircle(kx, ky, smoothui::hi<int16_t>(1, r - 2), theme.highlight);
+      int16_t kx = x + in + px, ky = y + h / 2;
+      _canvas->fillCircle(kx, ky, h / 2 + (h >= 12 ? 2 : 1), SmoothColor::mix(theme.accent, theme.background, 90));
+      _canvas->fillCircle(kx, ky, smoothui::hi<int16_t>(1, h / 2 - 1), theme.highlight);
+      if (h >= 12) _canvas->fillCircle(kx, ky, h / 2 - 5 > 0 ? h / 2 - 5 : 1, 0xFFFF);
     }
   }
   // An on/off switch; `pos` 0 (off) .. 1 (on), animated by the caller.
-  void toggleSwitch(int16_t x, int16_t y, int16_t w, int16_t h, float pos) {
+  // `onBar`: it lies on the selection bar, so it uses the bar's text colour.
+  void toggleSwitch(int16_t x, int16_t y, int16_t w, int16_t h, float pos, bool onBar = false) {
     int16_t r = h / 2;
     bool on = pos > 0.5f;
     if (mono()) {
@@ -309,9 +358,12 @@ class SmoothUI {
       _canvas->fillCircle(kx, y + r, smoothui::hi<int16_t>(1, r - 2), on ? 0 : 1);
       return;
     }
-    _canvas->fillRoundRect(x, y, w, h, r, SmoothColor::mix(theme.track, theme.accent, (uint8_t)(pos * 255)));
-    int16_t kx = x + r + (int16_t)((w - 2 * r) * pos);
-    _canvas->fillCircle(kx, y + r, smoothui::hi<int16_t>(1, r - 2), on ? 0xFFFF : theme.muted);
+    uint16_t offTrack = onBar ? SmoothColor::mix(theme.accent, 0, 110) : theme.track;
+    uint16_t onTrack = onBar ? theme.accentText : theme.accent;
+    uint16_t knob = onBar ? (on ? theme.accent : theme.accentText) : (on ? 0xFFFF : theme.muted);
+    _canvas->fillRoundRect(x, y, w, h, r, SmoothColor::mix(offTrack, onTrack, (uint8_t)(pos * 255)));
+    int16_t kx = x + r + (int16_t)((w - 1 - 2 * r) * pos);
+    _canvas->fillCircle(kx, y + r, smoothui::hi<int16_t>(1, r - (h >= 22 ? 4 : 2)), knob);
   }
   // A tick mark (selected option).
   void checkMark(int16_t x, int16_t y, int16_t size, uint16_t color) {
@@ -319,6 +371,9 @@ class SmoothUI {
     _canvas->drawLine(x + size / 3, y + size, x + size, y, color);
     _canvas->drawLine(x, y + size / 2 + 1, x + size / 3, y + size + 1, color);
     _canvas->drawLine(x + size / 3, y + size + 1, x + size, y + 1, color);
+    if (!_roomy) return;
+    _canvas->drawLine(x, y + size / 2 - 1, x + size / 3, y + size - 1, color);
+    _canvas->drawLine(x + size / 3, y + size - 1, x + size, y - 1, color);
   }
   // A ">" chevron.
   void chevron(int16_t x, int16_t y, int16_t size, uint16_t color) {
@@ -328,6 +383,19 @@ class SmoothUI {
   // Page title with a rule under it.
   void titleBar(int16_t ox, const char* title) {
     if (!theme.showTitle) return;
+    if (!mono() && (_roomy || theme.titleFont)) {
+      int16_t m = margin(), cap = capHeight(SmoothFont::Title), base = _titleH - (_roomy ? 12 : 9);
+      applyFont(SmoothFont::Title, 1);
+      _canvas->setTextColor(theme.text);
+      _canvas->setTextWrap(false);
+      SmoothCanvas::Clip saved = _canvas->clip();
+      _canvas->narrowClip(ox, 0, _w - m, _h);
+      _canvas->setCursor(ox + m + (_roomy ? 4 : 1), smoothui::hi(cap, base));
+      _canvas->print(title);
+      _canvas->restoreClip(saved);
+      _canvas->fillRect(ox + m, _titleH - (_roomy ? 5 : 3), _w - 2 * m, _roomy ? 2 : 1, theme.accent);
+      return;
+    }
     text(ox + 3, 1, title, theme.text);
     _canvas->drawFastHLine(ox + 1, _titleH - 2, _w - 2, theme.accent);
   }
@@ -342,6 +410,7 @@ class SmoothUI {
   SmoothCanvas* _canvas = nullptr;
   uint16_t* _strip = nullptr;
   SmoothInput* _input = nullptr;
+  bool _roomy = false;
   int16_t _w = 0, _h = 0, _lineH = 8, _rowH = 13, _titleH = 12, _ascent = 0;
   SmoothPage* _stack[SMOOTHUI_MAX_DEPTH];
   uint8_t _depth = 0;
@@ -375,7 +444,24 @@ class SmoothUI {
     _canvas->setTextSize(theme.font ? scale : theme.textSize * scale);
   }
 
+  // Selects the font for a job; true when it is a proportional one (placed by
+  // its baseline rather than its top).
+  bool applyFont(SmoothFont f, uint8_t scale) {
+    const GFXfont* own = mono() ? nullptr : f == SmoothFont::Big ? theme.bigFont : f == SmoothFont::Title ? theme.titleFont : f == SmoothFont::Bold ? theme.boldFont : nullptr;
+    if (!own) { applyFont(scale); return theme.font != nullptr; }
+    _canvas->setFont(own);
+    _canvas->setTextSize(1);
+    return true;
+  }
+  // How far a circle of radius r leaves the edge of its box, i columns in.
+  static int16_t roundCut(int16_t i, int16_t r) {
+    if (i >= r) return 0;
+    float d = r - i - 0.5f;
+    return (int16_t)(r - sqrtf((float)r * r - d * d) + 0.5f);
+  }
+
   void layout() {
+    _roomy = !mono() && theme.font && _w >= 200 && _h >= 160;
     if (theme.font) {
       int16_t x1, y1;
       uint16_t w, h;
@@ -389,7 +475,9 @@ class SmoothUI {
       _lineH = 8 * theme.textSize;
     }
     _rowH = theme.rowHeight ? theme.rowHeight : _lineH + smoothui::hi<int16_t>(5, _lineH / 2);
-    _titleH = theme.titleHeight ? theme.titleHeight : _lineH + 4;
+    if (theme.titleHeight) _titleH = theme.titleHeight;
+    else if (!mono() && (_roomy || theme.titleFont)) _titleH = capHeight(SmoothFont::Title) + (_roomy ? 19 : 11);
+    else _titleH = _lineH + 4;
     // Fit whole rows under the title on short OLEDs (128x64: 12 + 4 x 13).
     if (!theme.rowHeight && _h <= 64) _rowH = (_h - _titleH) / smoothui::hi<int16_t>(1, (_h - _titleH) / _rowH);
   }
@@ -475,7 +563,42 @@ class SmoothUI {
     }
   }
 
+  // Large screens: the message box and the question with room around the text.
+  void drawRoomyOverlay() {
+    SmoothCanvas& g = *_canvas;
+    const bool ask = _ovKind == OvConfirm;
+    const int16_t bx = 24, bw = _w - 48, bh = ask ? 136 : 100, by = (_h - bh) / 2;
+    const uint16_t edge = ask && _ovDanger ? theme.danger : theme.accent;
+    g.fillRoundRect(bx, by, bw, bh, 12, theme.panel);
+    g.drawRoundRect(bx, by, bw, bh, 12, edge);
+    g.drawRoundRect(bx + 1, by + 1, bw - 2, bh - 2, 11, edge);
+    SmoothCanvas::Clip saved = g.clip();
+    g.narrowClip(bx + 8, by + 4, bw - 16, bh - 8);
+    SmoothFont tf = ask ? SmoothFont::Title : SmoothFont::Bold;
+    if (textWidth(_ovTitle, tf) > bw - 20) tf = SmoothFont::Text;
+    textAt(_w / 2, by + (ask ? 27 : _ovText[0] ? 38 : 50), _ovTitle, theme.text, tf);
+    if (_ovText[0]) marqueeCentered(_w / 2, by + (ask ? 64 : 72) - _ascent, bw - 24, _ovText, theme.textDim);
+    g.restoreClip(saved);
+    if (!ask) return;
+    const int16_t btnH = 36, btnY = by + bh - btnH - 14, gap = bw >= 260 ? 16 : 8;
+    const int16_t least = smoothui::lo<int16_t>(104, (bw - 28 - gap) / 2);
+    int16_t pad = 28, nl = textWidth(_ovNo, SmoothFont::Bold), yl = textWidth(_ovYes, SmoothFont::Bold), nw, yw;
+    do {   // narrower buttons when long labels would not fit
+      nw = smoothui::hi<int16_t>(least, nl + pad);
+      yw = smoothui::hi<int16_t>(least, yl + pad);
+      pad -= 4;
+    } while (nw + yw + gap > bw - 16 && pad >= 8);
+    const int16_t nx = (_w - nw - gap - yw) / 2, yx = nx + nw + gap;
+    const int16_t hx = nx + (int16_t)((yx - nx) * _ovChoiceAnim), hw = nw + (int16_t)((yw - nw) * _ovChoiceAnim);
+    g.fillRoundRect(hx, btnY, hw, btnH, 10, _ovChoice ? edge : theme.accent);
+    g.drawRoundRect(nx, btnY, nw, btnH, 10, theme.muted);
+    g.drawRoundRect(yx, btnY, yw, btnH, 10, theme.muted);
+    textAt(nx + nw / 2, btnY + btnH / 2, _ovNo, _ovChoiceAnim < 0.5f ? theme.accentText : theme.text, SmoothFont::Bold);
+    textAt(yx + yw / 2, btnY + btnH / 2, _ovYes, _ovChoiceAnim >= 0.5f ? theme.accentText : theme.text, SmoothFont::Bold);
+  }
+
   void drawOverlay() {
+    if (_roomy) { drawRoomyOverlay(); return; }
     SmoothCanvas& g = *_canvas;
     int16_t bw = _w - (_w >= 200 ? _w / 5 : 8);
     // Title, message, buttons; the message is left out when it doesn't fit.
@@ -495,13 +618,13 @@ class SmoothUI {
       g.drawRoundRect(bx, by, bw, gh, 3, 1);
     } else {
       box(bx, by, bw, gh, theme.panel);
-      g.drawRoundRect(bx, by, bw, gh, 7, _ovDanger ? theme.danger : theme.highlight);
+      g.drawRoundRect(bx, by, bw, gh, 7, _ovKind == OvConfirm && _ovDanger ? theme.danger : theme.accent);
     }
     if (_ovAnim < 0.85f) return;
     int16_t y = by + (_h <= 40 ? 3 : 5);
     textCentered(_w / 2, y, _ovTitle, theme.text);
     y += _lineH + 3;
-    if (showText) marquee(bx + 6, y, bw - 12, _ovText, theme.textDim, true);
+    if (showText) marqueeCentered(_w / 2, y, bw - 12, _ovText, theme.textDim);
     if (_ovKind != OvConfirm) return;
     // Two buttons sized to their labels; the highlight glides between them.
     int16_t pad = mono() ? 6 : 10, gap = 8;
