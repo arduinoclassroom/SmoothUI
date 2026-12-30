@@ -10,13 +10,13 @@
 //   void setup() { menu.addToggle("Light", &light); knob.begin(); ui.begin(&menu, &knob); }
 //   void loop()  { ui.update(); }
 //
-// Version 1.1.0
+// Version 1.1.1
 // Copyright (c) 2026 Oshan Dissanayaka. MIT License (see LICENSE).
 // Animation style inspired by Astra UI (github.com/AstraThreshold/oled-ui-astra);
 // no code from it is used.
 #pragma once
 
-#define SMOOTHUI_VERSION "1.1.0"
+#define SMOOTHUI_VERSION "1.1.1"
 
 #include "SmoothUI_Config.h"
 #include "smoothui/Display.h"

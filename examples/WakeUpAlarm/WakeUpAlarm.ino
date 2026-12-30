@@ -12,6 +12,7 @@
 #define SMOOTHUI_PIN_CS 5
 #define SMOOTHUI_PIN_DC 16
 #define SMOOTHUI_PIN_RST 17
+// #define SMOOTHUI_ROTATION 3   // if the picture is upside down
 #include <SmoothUI.h>
 
 SmoothUI ui;

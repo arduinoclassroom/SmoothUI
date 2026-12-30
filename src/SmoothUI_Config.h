@@ -83,6 +83,7 @@
 #define SMOOTHUI_SPI_HZ 40000000   // lower (e.g. 20000000) for long wires
 #endif
 // 0..3. Default: landscape for TFTs, normal for OLEDs. OLEDs accept 0 or 2.
+// Picture upside down on a TFT? Use 3 instead of 1 (or 1 instead of 3).
 // #define SMOOTHUI_ROTATION 1
 // Swap if colours look inverted (black background shows white).
 // #define SMOOTHUI_INVERT_COLORS 1

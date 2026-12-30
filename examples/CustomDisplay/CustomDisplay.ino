@@ -13,7 +13,8 @@ Adafruit_ST7789 tft(5, 16, 17);   // CS, DC, RST
 
 // SmoothUI draws the screen in bands; this sends one band to the display.
 void push(Adafruit_GFX*, const uint16_t* pixels, int16_t y, int16_t w, int16_t h) {
-  tft.drawRGBBitmap(0, y, pixels, w, h);
+  // The cast picks the fast version, which sends whole rows at once.
+  tft.drawRGBBitmap(0, y, const_cast<uint16_t*>(pixels), w, h);
 }
 
 SmoothUI ui(&tft, false, nullptr, push);

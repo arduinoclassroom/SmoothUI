@@ -22,6 +22,12 @@ a few lines. You drive it with a rotary encoder or push buttons.
 
 ![320x172 TFT](extras/screenshots/tft_320x172.png)
 
+## What's new in 1.1.1
+
+- Colour TFTs draw up to 15 times faster: a frame on a 320x172 ST7789 takes
+  41 ms instead of 624 ms on an ESP32. Update if you use a TFT.
+- Picture upside down? Add `#define SMOOTHUI_ROTATION 3` before the include.
+
 ## What's new in 1.1.0
 
 - **New time picker**: bigger numbers, arrows on the wheel you are editing, an ON/OFF label over the switch, and clearer hints.
@@ -136,7 +142,7 @@ menu.addNumber("Volume", &vol, 0, 21, 1, "", onVol);      // slider page
 menu.addChoice("Mode", modes, 4, &mode, onMode);          // pick one, tick shows the choice
 menu.addTime("Wake-up", &wakeMin, &wakeOn, onWake);       // wheel picker with on/off switch
 menu.addTime("Reminder", &remindMin);                     // wheel picker with Save
-menu.addInfo("Version", "1.1.0");                         // read-only text
+menu.addInfo("Version", "1.1.1");                         // read-only text
 menu.addInfo("Uptime", uptimeFn);                         // text from a function, refreshed
 ```
 

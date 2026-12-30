@@ -346,7 +346,9 @@ class SmoothDisplay {
 #if defined(SMOOTHUI_CUSTOM_DISPLAY)
     if (_customPush) _customPush(_custom, pixels, y, w, h);
 #elif !SMOOTHUI_MONO
-    driver.drawRGBBitmap(0, y, pixels, w, h);
+    // Not const: Adafruit_GFX's const overload sends every pixel on its own,
+    // 15 times slower on an ESP32.
+    driver.drawRGBBitmap(0, y, const_cast<uint16_t*>(pixels), w, h);
 #else
     (void)pixels; (void)y; (void)w; (void)h;
 #endif
